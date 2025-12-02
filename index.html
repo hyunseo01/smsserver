@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>SMS 로그</title>
+  <style>
+      body{font-family:sans-serif;background:#f5f5f5;padding:10px}
+      #wrap{max-width:700px;margin:auto;background:#fff;padding:10px;border-radius:4px}
+      #list div{border-bottom:1px solid #ddd;padding:6px 4px}
+      .sender{font-weight:bold;font-size:13px}
+      .body{font-size:12px;margin-top:2px}
+      .meta{font-size:10px;color:#777}
+      button{padding:4px 10px;margin-bottom:6px}
+  </style>
+</head>
+<body>
+<div id="wrap">
+  <h3>SMS 최신 5건</h3>
+  <button id="btn">새로고침</button>
+  <div id="list"></div>
+</div>
+
+<script>
+  const API_BASE='https://YOUR_SERVER_DOMAIN';
+
+  async function load(){
+    list.innerHTML='불러오는 중...';
+    try{
+      const r=await fetch(API_BASE+'/sms-events?limit=5');
+      const j=await r.json();
+      list.innerHTML='';
+      j.data.forEach(i=>{
+        const d=document.createElement('div');
+        d.innerHTML=
+          `<div class="sender">${i.sender}</div>`+
+          `<div class="body">${i.body}</div>`+
+          `<div class="meta">${i.receivedAt}</div>`;
+        list.appendChild(d);
+      });
+    }catch(e){
+      list.innerHTML='에러: '+e.message;
+    }
+  }
+  btn.onclick=load; load();
+</script>
+</body>
+</html>
