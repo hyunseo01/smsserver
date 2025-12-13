@@ -4,44 +4,252 @@
   <meta charset="utf-8">
   <title>SMS 로그</title>
   <style>
-      body{font-family:sans-serif;background:#f5f5f5;padding:10px}
-      #wrap{max-width:700px;margin:auto;background:#fff;padding:10px;border-radius:4px}
-      #list div{border-bottom:1px solid #ddd;padding:6px 4px}
-      .sender{font-weight:bold;font-size:13px}
-      .body{font-size:12px;margin-top:2px}
-      .meta{font-size:10px;color:#777}
-      button{padding:4px 10px;margin-bottom:6px}
+    body{font-family:sans-serif;background:#f5f5f5;padding:10px}
+    #wrap{max-width:700px;margin:auto;background:#fff;padding:10px;border-radius:4px}
+    #list div{border-bottom:1px solid #ddd;padding:6px 4px}
+    .sender{font-weight:bold;font-size:13px}
+    .body{font-size:12px;margin-top:2px}
+    .meta{font-size:10px;color:#777}
+    button{padding:4px 10px;margin-bottom:6px}
+
+    /* log */
+    #log {
+      margin-top: 10px;
+      background: #111;
+      color: #eee;
+      padding: 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 80px;
+    }
+    .row { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+
+    /* modal */
+    #modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #modal {
+      width: min(560px, 100%);
+      background: #fff;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+    }
+    #modal h4 { margin: 0 0 8px 0; }
+    #modal .btns { display:flex; gap:8px; flex-wrap: wrap; margin-top: 10px; }
+    #jsonBody { width: 100%; height: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .hint { font-size: 12px; color: #555; margin-top: 6px; }
+    .small { font-size: 12px; color: #333; }
+    .muted { color:#777; }
   </style>
 </head>
 <body>
 <div id="wrap">
   <h3>SMS 최신 5건</h3>
-  <button id="btn">새로고침</button>
+
+  <div class="row">
+    <button id="btn">새로고침</button>
+    <button id="btnPost">POST 테스트</button>
+    <span class="small muted" id="baseInfo"></span>
+  </div>
+
   <div id="list"></div>
+
+  <div class="hint">POST 테스트 결과/에러 로그</div>
+  <div id="log"></div>
+</div>
+
+<!-- modal -->
+<div id="modal-backdrop" role="dialog" aria-modal="true">
+  <div id="modal">
+    <h4>POST 테스트</h4>
+
+    <div class="small">
+      <div>대상 API:</div>
+      <div class="muted" id="modalTarget"></div>
+    </div>
+
+    <div style="margin-top:10px">
+      <label class="small"><input type="radio" name="mode" value="empty" checked> test-post-empty (바디 없음)</label><br>
+      <label class="small"><input type="radio" name="mode" value="json"> test-post-json (JSON 바디)</label>
+    </div>
+
+    <div style="margin-top:10px">
+      <div class="small">JSON 바디 (json 모드일 때만 사용)</div>
+      <textarea id="jsonBody" spellcheck="false">
+{
+  "hello": "world",
+  "ts": 123
+}
+      </textarea>
+    </div>
+
+    <div class="btns">
+      <button id="sendPost">전송</button>
+      <button id="closeModal">닫기</button>
+      <button id="clearLog">로그 지우기</button>
+    </div>
+
+    <div class="hint">
+      회사망 테스트 시: empty / json 둘 다 눌러보고, 응답의 contentType, status, body를 확인하면 됨.
+    </div>
+  </div>
 </div>
 
 <script>
-  const API_BASE='https://smsserver-production-6c43.up.railway.app';
+  // Cloudflare 도메인으로 바꾸는 걸 권장 (회사망 테스트용)
+  const API_BASE = 'https://sms.jincheoncenter.com';
+
+  const list = document.getElementById('list');
+  const btn = document.getElementById('btn');
+  const btnPost = document.getElementById('btnPost');
+  const logEl = document.getElementById('log');
+
+  const backdrop = document.getElementById('modal-backdrop');
+  const modalTarget = document.getElementById('modalTarget');
+  const sendPostBtn = document.getElementById('sendPost');
+  const closeModalBtn = document.getElementById('closeModal');
+  const clearLogBtn = document.getElementById('clearLog');
+  const jsonBodyEl = document.getElementById('jsonBody');
+  const baseInfo = document.getElementById('baseInfo');
+
+  baseInfo.textContent = 'API_BASE: ' + API_BASE;
+
+  function nowStr() {
+    const d = new Date();
+    return d.toISOString();
+  }
+
+  function appendLog(title, obj) {
+    const line = `[${nowStr()}] ${title}\n` + (obj ? JSON.stringify(obj, null, 2) : '') + '\n\n';
+    logEl.textContent = line + logEl.textContent;
+  }
+
+  function openModal() {
+    modalTarget.textContent = API_BASE;
+    backdrop.style.display = 'flex';
+  }
+  function closeModal() {
+    backdrop.style.display = 'none';
+  }
+
+  function getSelectedMode() {
+    const items = document.querySelectorAll('input[name="mode"]');
+    for (const it of items) {
+      if (it.checked) return it.value;
+    }
+    return 'empty';
+  }
 
   async function load(){
     list.innerHTML='불러오는 중...';
     try{
-      const r=await fetch(API_BASE+'/sms-events?limit=5');
+      const r=await fetch(API_BASE + '/sms-events?limit=5', { method: 'GET' });
       const j=await r.json();
       list.innerHTML='';
-      j.data.forEach(i=>{
+      (j.data || []).forEach(i=>{
         const d=document.createElement('div');
-        d.innerHTML=
-          `<div class="sender">${i.sender}</div>`+
-          `<div class="body">${i.body}</div>`+
-          `<div class="meta">${i.receivedAt}</div>`;
+        d.innerHTML =
+                `<div class="sender">${i.sender}</div>`+
+                `<div class="body">${i.body}</div>`+
+                `<div class="meta">${i.receivedAt}</div>`;
         list.appendChild(d);
       });
+      appendLog('GET /sms-events OK', { status: r.status });
     }catch(e){
       list.innerHTML='에러: '+e.message;
+      appendLog('GET /sms-events ERROR', { message: e.message, name: e.name, stack: (e.stack || null) });
     }
   }
-  btn.onclick=load; load();
+
+  async function postTest() {
+    const mode = getSelectedMode();
+    const path = mode === 'json' ? '/test-post-json' : '/test-post-empty';
+    const url = API_BASE + path;
+
+    const common = {
+      method: 'POST',
+      headers: {}
+    };
+
+    let body = undefined;
+
+    if (mode === 'json') {
+      // JSON 파싱 검증 (모달에서 잘못된 JSON 넣으면 즉시 알림)
+      let parsed;
+      try {
+        parsed = JSON.parse(jsonBodyEl.value);
+      } catch (e) {
+        appendLog('POST 준비 실패 (JSON 파싱 에러)', { message: e.message });
+        alert('JSON 형식이 잘못됐습니다. 로그 확인');
+        return;
+      }
+
+      common.headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(parsed);
+    }
+
+    appendLog('POST 요청 시작', {
+      url,
+      mode,
+      headers: common.headers,
+      bodyPreview: mode === 'json' ? body : null
+    });
+
+    try {
+      const r = await fetch(url, {
+        ...common,
+        body
+      });
+
+      const text = await r.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { raw: text }; }
+
+      appendLog('POST 응답', {
+        url,
+        status: r.status,
+        ok: r.ok,
+        response: data
+      });
+
+      if (!r.ok) {
+        alert('POST 실패 (status ' + r.status + '). 로그 확인');
+      } else {
+        alert('POST 성공. 로그 확인');
+      }
+    } catch (e) {
+      // 여기 걸리면 "브라우저 레벨"에서 막힌 것(네트워크/TLS/회사망 정책)일 가능성이 큼
+      appendLog('POST 네트워크 에러', {
+        url,
+        message: e.message,
+        name: e.name,
+        stack: (e.stack || null)
+      });
+      alert('POST 네트워크 에러. 로그 확인');
+    }
+  }
+
+  btn.onclick = load;
+  btnPost.onclick = openModal;
+  closeModalBtn.onclick = closeModal;
+  clearLogBtn.onclick = () => { logEl.textContent = ''; };
+  sendPostBtn.onclick = postTest;
+
+  // backdrop 클릭 시 닫기
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeModal();
+  });
+
+  load();
 </script>
 </body>
 </html>
