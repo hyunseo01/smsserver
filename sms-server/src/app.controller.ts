@@ -1,9 +1,14 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
 import { AppService, CreateSmsEventDto } from './app.service';
 
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
+
+  @Get()
+  getHello(): string {
+    return 'Hello World!';
+  }
 
   // 앱 → 서버 (Sender가 보내는 JSON 받는 곳)
   @Post('sms-events')
@@ -28,5 +33,25 @@ export class AppController {
     });
 
     return { success: true, data: list };
+  }
+
+  @Post('test-post-empty')
+  testPostEmpty(@Req() req: any) {
+    return {
+      ok: true,
+      method: 'POST',
+      contentType: req.headers['content-type'] ?? null,
+    };
+  }
+
+  // POST - JSON body
+  @Post('test-post-json')
+  testPostJson(@Req() req: any, @Body() body: any) {
+    return {
+      ok: true,
+      method: 'POST',
+      contentType: req.headers['content-type'] ?? null,
+      body,
+    };
   }
 }
